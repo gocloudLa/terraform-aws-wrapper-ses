@@ -29,6 +29,8 @@ ses_parameters = {
 ### SES Notifications and Logging
 This allows you to configure Amazon SES to send notifications for events such as Bounce, Complaint, or Delivery. 
 You can define custom SNS topics for each type of notification and optionally include original email headers. 
+Alternatively, you can log the SES events (Bounce, Complaint, etc.) to a CloudWatch log group without using SNS.
+The module creates a configuration set that publishes the events to EventBridge, and a rule that sends them to the log group.
 
 
 <details><summary>Configuration Code</summary>
@@ -46,6 +48,10 @@ ses_parameters = {
     }
 
     # default_sns_topic_name = "sns-topic-name" # Default: "${local.common_name}-alarms"
+    event_logging_enable = true # Default: false
+    # event_logging_event_types       = ["BOUNCE", "COMPLAINT"] # Default: ["BOUNCE", "COMPLAINT"]
+    # event_logging_retention_in_days = 90 # Default: 90
+    # event_logging_event_bus_name    = "default" # Default: "default"
   }
 }
 ```
@@ -57,22 +63,26 @@ ses_parameters = {
 
 
 ## 📑 Inputs
-| Name                   | Description                                                                               | Type     | Default                                        | Required |
-| ---------------------- | ----------------------------------------------------------------------------------------- | -------- | ---------------------------------------------- | -------- |
-| create_domain          | Whether to create the SES domain                                                          | `bool`   | `true`                                         | no       |
-| zone_id                | Route53 parent zone ID. The module will create Route53 DNS records used for verification. | `string` | `data.aws_route53_zone.this[each.key].zone_id` | no       |
-| verify_domain          | If provided, the module will create Route53 DNS records used for domain verification.     | `bool`   | `true`                                         | no       |
-| verify_dkim            | If provided, the module will create Route53 DNS records used for DKIM verification.       | `bool`   | `true`                                         | no       |
-| iam_name               | IAM username for SES SMTP access.                                                         | `string` | `"ses-${each.key}"`                            | no       |
-| create_secret          | Controls whether to create a secret manager to store users created by SES.                | `bool`   | `true`                                         | no       |
-| description            | Description to add to the secret.                                                         | `string` | `null`                                         | no       |
-| kms_key_id             | Optional. The KMS Key ID to encrypt the secret. Can use KMS key ARN or alias.             | `string` | `null`                                         | no       |
-| name                   | Name for the secret (omit to use name_prefix).                                            | `string` | `"ses-${each.key}"`                            | no       |
-| name_prefix            | Name Prefix for the secret (not used if name specified).                                  | `string` | `""`                                           | no       |
-| pass_version           | Password version. Increment this to trigger a new password.                               | `number` | `1`                                            | no       |
-| notification_topic     | Map of SES notification topic configurations.                                             | `map`    | `{}`                                           | no       |
-| default_sns_topic_name | Default SNS topic name for notifications.                                                 | `string` | `${local.common_name}-alarms`                  | no       |
-| tags                   | A map of tags to assign to resources.                                                     | `map`    | `{}`                                           | no       |
+| Name                            | Description                                                                                               | Type           | Default                                        | Required |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------- | -------- |
+| create_domain                   | Whether to create the SES domain                                                                          | `bool`         | `true`                                         | no       |
+| zone_id                         | Route53 parent zone ID. The module will create Route53 DNS records used for verification.                 | `string`       | `data.aws_route53_zone.this[each.key].zone_id` | no       |
+| verify_domain                   | If provided, the module will create Route53 DNS records used for domain verification.                     | `bool`         | `true`                                         | no       |
+| verify_dkim                     | If provided, the module will create Route53 DNS records used for DKIM verification.                       | `bool`         | `true`                                         | no       |
+| iam_name                        | IAM username for SES SMTP access.                                                                         | `string`       | `"ses-${each.key}"`                            | no       |
+| create_secret                   | Controls whether to create a secret manager to store users created by SES.                                | `bool`         | `true`                                         | no       |
+| description                     | Description to add to the secret.                                                                         | `string`       | `null`                                         | no       |
+| kms_key_id                      | Optional. The KMS Key ID to encrypt the secret. Can use KMS key ARN or alias.                             | `string`       | `null`                                         | no       |
+| name                            | Name for the secret (omit to use name_prefix).                                                            | `string`       | `"ses-${each.key}"`                            | no       |
+| name_prefix                     | Name Prefix for the secret (not used if name specified).                                                  | `string`       | `""`                                           | no       |
+| pass_version                    | Password version. Increment this to trigger a new password.                                               | `number`       | `1`                                            | no       |
+| notification_topic              | Map of SES notification topic configurations.                                                             | `map`          | `{}`                                           | no       |
+| default_sns_topic_name          | Default SNS topic name for notifications.                                                                 | `string`       | `${local.common_name}-alarms`                  | no       |
+| event_logging_enable            | If true, creates a SES configuration set that sends events through EventBridge to a CloudWatch log group. | `bool`         | `false`                                        | no       |
+| event_logging_event_types       | SES event types published to the configuration set event destination.                                     | `list(string)` | `["BOUNCE", "COMPLAINT"]`                      | no       |
+| event_logging_retention_in_days | Retention in days of the CloudWatch log group for the SES events.                                         | `number`       | `90`                                           | no       |
+| event_logging_event_bus_name    | EventBridge event bus that receives the SES events.                                                       | `string`       | `"default"`                                    | no       |
+| tags                            | A map of tags to assign to resources.                                                                     | `map`          | `{}`                                           | no       |
 
 
 
