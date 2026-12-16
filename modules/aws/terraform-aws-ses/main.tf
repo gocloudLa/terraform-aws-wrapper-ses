@@ -122,3 +122,84 @@ resource "aws_ses_identity_notification_topic" "this" {
   topic_arn                = try(each.value.topic_arn, data.aws_sns_topic.default[0].arn)
   include_original_headers = try(each.value.include_original_headers, true)
 }
+
+#### EVENT LOGGING ####
+
+data "aws_cloudwatch_event_bus" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  name = var.event_logging_event_bus_name
+}
+
+resource "aws_sesv2_configuration_set" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  configuration_set_name = "ses-${replace(var.domain, ".", "-")}-events"
+  tags                   = var.tags
+}
+
+resource "aws_sesv2_configuration_set_event_destination" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  configuration_set_name = aws_sesv2_configuration_set.event_logging[0].configuration_set_name
+  event_destination_name = "eventbridge-logs"
+
+  event_destination {
+    enabled              = true
+    matching_event_types = var.event_logging_event_types
+
+    event_bridge_destination {
+      event_bus_arn = data.aws_cloudwatch_event_bus.event_logging[0].arn
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_group" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  name              = "/aws/events/ses/${var.domain}"
+  retention_in_days = var.event_logging_retention_in_days
+  tags              = var.tags
+}
+
+data "aws_iam_policy_document" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.event_logging[0].arn}:*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["events.amazonaws.com", "delivery.logs.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_resource_policy" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  policy_name     = "ses-${var.domain}-events"
+  policy_document = data.aws_iam_policy_document.event_logging[0].json
+}
+
+resource "aws_cloudwatch_event_rule" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  name           = "ses-${var.domain}-events"
+  description    = "SES ${var.domain} events (${join(", ", var.event_logging_event_types)}) to CloudWatch Logs"
+  event_bus_name = var.event_logging_event_bus_name
+  event_pattern  = jsonencode({ source = ["aws.ses"] })
+  tags           = var.tags
+}
+
+resource "aws_cloudwatch_event_target" "event_logging" {
+  count = var.event_logging_enable ? 1 : 0
+
+  rule           = aws_cloudwatch_event_rule.event_logging[0].name
+  event_bus_name = var.event_logging_event_bus_name
+  target_id      = "cloudwatch-logs"
+  arn            = aws_cloudwatch_log_group.event_logging[0].arn
+
+  depends_on = [aws_cloudwatch_log_resource_policy.event_logging]
+}
