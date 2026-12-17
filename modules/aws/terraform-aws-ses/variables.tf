@@ -126,3 +126,9 @@ variable "event_logging_event_bus_name" {
   default     = "default"
   description = "EventBridge event bus that receives the SES events."
 }
+
+variable "common_name" {
+  type        = string
+  default     = ""
+  description = "Common name prefix (company-env) used to name the event logging log group, Lambda and IAM role."
+}

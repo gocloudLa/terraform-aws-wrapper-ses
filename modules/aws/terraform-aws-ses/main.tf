@@ -134,15 +134,19 @@ data "aws_cloudwatch_event_bus" "event_logging" {
 resource "aws_sesv2_configuration_set" "event_logging" {
   count = var.event_logging_enable ? 1 : 0
 
-  configuration_set_name = "ses-${replace(var.domain, ".", "-")}-events"
+  configuration_set_name = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-events"
   tags                   = var.tags
+
+  lifecycle {
+    ignore_changes = [delivery_options]
+  }
 }
 
 resource "aws_sesv2_configuration_set_event_destination" "event_logging" {
   count = var.event_logging_enable ? 1 : 0
 
   configuration_set_name = aws_sesv2_configuration_set.event_logging[0].configuration_set_name
-  event_destination_name = "eventbridge-logs"
+  event_destination_name = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-eventbridge"
 
   event_destination {
     enabled              = true
@@ -157,7 +161,7 @@ resource "aws_sesv2_configuration_set_event_destination" "event_logging" {
 resource "aws_cloudwatch_log_group" "event_logging" {
   count = var.event_logging_enable ? 1 : 0
 
-  name              = "/aws/events/ses/${var.domain}"
+  name              = "/aws/events/${var.common_name}-ses-${replace(var.domain, ".", "-")}-events"
   retention_in_days = var.event_logging_retention_in_days
   tags              = var.tags
 }
@@ -179,14 +183,14 @@ data "aws_iam_policy_document" "event_logging" {
 resource "aws_cloudwatch_log_resource_policy" "event_logging" {
   count = var.event_logging_enable ? 1 : 0
 
-  policy_name     = "ses-${var.domain}-events"
+  policy_name     = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-events"
   policy_document = data.aws_iam_policy_document.event_logging[0].json
 }
 
 resource "aws_cloudwatch_event_rule" "event_logging" {
   count = var.event_logging_enable ? 1 : 0
 
-  name           = "ses-${var.domain}-events"
+  name           = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-events"
   description    = "SES ${var.domain} events (${join(", ", var.event_logging_event_types)}) to CloudWatch Logs"
   event_bus_name = var.event_logging_event_bus_name
   event_pattern  = jsonencode({ source = ["aws.ses"] })
@@ -198,8 +202,90 @@ resource "aws_cloudwatch_event_target" "event_logging" {
 
   rule           = aws_cloudwatch_event_rule.event_logging[0].name
   event_bus_name = var.event_logging_event_bus_name
-  target_id      = "cloudwatch-logs"
+  target_id      = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-logs"
   arn            = aws_cloudwatch_log_group.event_logging[0].arn
 
   depends_on = [aws_cloudwatch_log_resource_policy.event_logging]
+}
+
+data "aws_iam_policy_document" "event_logging_default_configuration_set_assume" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["lambda.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "event_logging_default_configuration_set" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  statement {
+    actions = [
+      "ses:GetEmailIdentity",
+      "ses:PutEmailIdentityConfigurationSetAttributes",
+    ]
+    resources = [
+      aws_ses_domain_identity.ses_domain[0].arn,
+      aws_sesv2_configuration_set.event_logging[0].arn,
+    ]
+  }
+}
+
+resource "aws_iam_role" "event_logging_default_configuration_set" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  name               = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-default-config-set"
+  assume_role_policy = data.aws_iam_policy_document.event_logging_default_configuration_set_assume[0].json
+  tags               = var.tags
+}
+
+resource "aws_iam_role_policy" "event_logging_default_configuration_set" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  name   = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-default-config-set"
+  role   = aws_iam_role.event_logging_default_configuration_set[0].id
+  policy = data.aws_iam_policy_document.event_logging_default_configuration_set[0].json
+}
+
+resource "aws_iam_role_policy_attachment" "event_logging_default_configuration_set_logs" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  role       = aws_iam_role.event_logging_default_configuration_set[0].name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_lambda_function" "event_logging_default_configuration_set" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  function_name    = "${var.common_name}-ses-${replace(var.domain, ".", "-")}-default-config-set"
+  description      = "Assigns ${var.common_name}-ses-${replace(var.domain, ".", "-")}-events as default configuration set of ${var.domain}"
+  role             = aws_iam_role.event_logging_default_configuration_set[0].arn
+  runtime          = "python3.12"
+  handler          = "index.handler"
+  timeout          = 30
+  filename         = "${path.module}/lambdas/default-configuration-set.zip"
+  source_code_hash = filebase64sha256("${path.module}/lambdas/default-configuration-set.zip")
+  tags             = var.tags
+
+  depends_on = [
+    aws_iam_role_policy.event_logging_default_configuration_set,
+    aws_iam_role_policy_attachment.event_logging_default_configuration_set_logs,
+  ]
+}
+
+resource "aws_lambda_invocation" "event_logging_default_configuration_set" {
+  count = var.event_logging_enable && var.create_domain ? 1 : 0
+
+  function_name   = aws_lambda_function.event_logging_default_configuration_set[0].function_name
+  lifecycle_scope = "CRUD"
+
+  input = jsonencode({
+    identity          = aws_ses_domain_identity.ses_domain[0].domain
+    configuration_set = aws_sesv2_configuration_set.event_logging[0].configuration_set_name
+  })
 }
