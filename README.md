@@ -31,6 +31,7 @@ This allows you to configure Amazon SES to send notifications for events such as
 You can define custom SNS topics for each type of notification and optionally include original email headers. 
 Alternatively, you can log the SES events (Bounce, Complaint, etc.) to a CloudWatch log group without using SNS.
 The module creates a configuration set that publishes the events to EventBridge, and a rule that sends them to the log group.
+A Lambda function, invoked by Terraform on apply, assigns the configuration set as the default of the identity (and removes it when the feature is disabled), without modifying the existing identity resource.
 
 
 <details><summary>Configuration Code</summary>
@@ -94,6 +95,7 @@ ses_parameters = {
 - **⚠️ Domain Verification:** Domain must be verified before using SES
 - **⚠️ SMTP Credentials:** IAM user credentials are stored in Secrets Manager for secure access
 - **⚠️ Notifications:** Configure SNS topics for bounce, complaint, and delivery notifications
+- **⚠️ Event Logging:** Only emails sent without an explicit configuration set use the identity default, so emails that specify their own configuration set are not logged
 
 ## Initial Configuration Steps
 
