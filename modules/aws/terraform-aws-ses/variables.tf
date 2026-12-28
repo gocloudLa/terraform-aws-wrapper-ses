@@ -102,3 +102,33 @@ variable "default_sns_topic_name" {
   description = ""
   default     = ""
 }
+
+variable "event_logging_enable" {
+  type        = bool
+  default     = false
+  description = "If true, creates a SES configuration set that sends events through EventBridge to a CloudWatch log group."
+}
+
+variable "event_logging_event_types" {
+  type        = list(string)
+  default     = ["BOUNCE", "COMPLAINT"]
+  description = "SES event types published to the configuration set event destination."
+}
+
+variable "event_logging_retention_in_days" {
+  type        = number
+  default     = 90
+  description = "Retention in days of the CloudWatch log group for the SES events."
+}
+
+variable "event_logging_event_bus_name" {
+  type        = string
+  default     = "default"
+  description = "EventBridge event bus that receives the SES events."
+}
+
+variable "common_name" {
+  type        = string
+  default     = ""
+  description = "Common name prefix (company-env) used to name the event logging log group, Lambda and IAM role."
+}

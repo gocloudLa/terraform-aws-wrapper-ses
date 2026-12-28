@@ -24,6 +24,9 @@ features:
     long_description: |
       This allows you to configure Amazon SES to send notifications for events such as Bounce, Complaint, or Delivery. 
       You can define custom SNS topics for each type of notification and optionally include original email headers. 
+      Alternatively, you can log the SES events (Bounce, Complaint, etc.) to a CloudWatch log group without using SNS.
+      The module creates a configuration set that publishes the events to EventBridge, and a rule that sends them to the log group.
+      A Lambda function, invoked by Terraform on apply, assigns the configuration set as the default of the identity (and removes it when the feature is disabled), without modifying the existing identity resource.
     examples:
       - title: Configuration Code
         code: |
@@ -40,6 +43,10 @@ features:
               }
 
               # default_sns_topic_name = "sns-topic-name" # Default: "${local.common_name}-alarms"
+              event_logging_enable = true # Default: false
+              # event_logging_event_types       = ["BOUNCE", "COMPLAINT"] # Default: ["BOUNCE", "COMPLAINT"]
+              # event_logging_retention_in_days = 90 # Default: 90
+              # event_logging_event_bus_name    = "default" # Default: "default"
             }
           }
           ```
@@ -47,6 +54,7 @@ important_notes: |
   - **⚠️ Domain Verification:** Domain must be verified before using SES
   - **⚠️ SMTP Credentials:** IAM user credentials are stored in Secrets Manager for secure access
   - **⚠️ Notifications:** Configure SNS topics for bounce, complaint, and delivery notifications
+  - **⚠️ Event Logging:** Only emails sent without an explicit configuration set use the identity default, so emails that specify their own configuration set are not logged
 
   ## Initial Configuration Steps
   
@@ -83,4 +91,8 @@ input_table: |
   | pass_version | Password version. Increment this to trigger a new password. | `number` | `1` | no |
   | notification_topic | Map of SES notification topic configurations. | `map` | `{}` | no |
   | default_sns_topic_name | Default SNS topic name for notifications. | `string` | `${local.common_name}-alarms` | no |
+  | event_logging_enable | If true, creates a SES configuration set that sends events through EventBridge to a CloudWatch log group. | `bool` | `false` | no |
+  | event_logging_event_types | SES event types published to the configuration set event destination. | `list(string)` | `["BOUNCE", "COMPLAINT"]` | no |
+  | event_logging_retention_in_days | Retention in days of the CloudWatch log group for the SES events. | `number` | `90` | no |
+  | event_logging_event_bus_name | EventBridge event bus that receives the SES events. | `string` | `"default"` | no |
   | tags | A map of tags to assign to resources. | `map` | `{}` | no |

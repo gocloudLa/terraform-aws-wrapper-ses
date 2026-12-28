@@ -27,6 +27,11 @@ module "wrapper_ses" {
       # }
 
       # default_sns_topic_name = "sns-topic-name" # Default: "${local.common_name}-alarms"
+
+      #event_logging_enable = true
+      # event_logging_event_types       = ["BOUNCE", "COMPLAINT"]
+      # event_logging_retention_in_days = 90
+      # event_logging_event_bus_name    = "default"
     }
     # "example.com" = {
     #   # zone_id       = data.aws_route53_zone.ses[each.key].zone_id
