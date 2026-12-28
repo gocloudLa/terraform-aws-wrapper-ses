@@ -14,6 +14,12 @@ The Terraform wrapper for SES simplifies the configuration of the SMTP Service i
 
 
 
+### 🔗 External Modules
+| Name | Version |
+|------|------:|
+| <a href="https://github.com/terraform-aws-modules/terraform-aws-lambda" target="_blank">terraform-aws-modules/lambda/aws</a> | 8.7.0 |
+
+
 
 ## 🚀 Quick Start
 ```hcl
