@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/gocloudLa/terraform-aws-wrapper-ses/compare/v1.0.0...v1.1.0) (2026-12-28)
+
+
+### Features
+
+* **module:** add events loggin for cloudwatch logs ([#4](https://github.com/gocloudLa/terraform-aws-wrapper-ses/issues/4)) ([9d53e29](https://github.com/gocloudLa/terraform-aws-wrapper-ses/commit/9d53e29aeddcedc8a84839b0c64a69d1e49363fb))
+
 ## 1.0.0 (2025-09-05)
 
 
